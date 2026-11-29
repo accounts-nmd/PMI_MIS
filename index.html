@@ -335,6 +335,23 @@ button.danger{background:var(--bad);border-color:var(--bad);color:#fff}
 .d-lab{display:flex;flex-direction:column;gap:4px;min-width:0}
 .d-lab i{display:block;height:4px;border-radius:2px}
 .d-on{box-shadow:inset 3px 0 0 var(--brand)}
+.mp-list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.mp-list details{border-bottom:1px solid var(--line)}
+.mp-list details:last-child{border-bottom:0}
+.mp-list summary{display:grid;grid-template-columns:16px minmax(0,1fr) 52px 70px 62px 84px;gap:8px;align-items:center;padding:8px 11px;cursor:pointer;list-style:none;font-variant-numeric:tabular-nums}
+.mp-list summary::-webkit-details-marker{display:none}
+.mp-list summary .ar{color:var(--fg-3);transition:transform .15s ease;display:inline-block}
+.mp-list details[open]>summary .ar{transform:rotate(90deg)}
+.mp-list details[open]>summary{background:var(--surface-2);font-weight:700}
+.mp-list summary:hover{background:var(--surface-2)}
+.mp-list summary>span:nth-child(n+3){text-align:right}
+.mp-head,.mp-foot{display:grid;grid-template-columns:16px minmax(0,1fr) 52px 70px 62px 84px;gap:8px;padding:7px 11px;font-size:11.5px;font-weight:700;background:var(--thead);color:var(--thead-fg);font-variant-numeric:tabular-nums}
+.mp-foot{background:var(--surface-3);color:var(--fg);font-size:13px}
+.mp-head span:nth-child(n+3),.mp-foot span:nth-child(n+3){text-align:right}
+.mp-w{padding:4px 8px 10px 30px;background:var(--surface-2)}
+.mp-w table{font-size:12px}.mp-w th,.mp-w td{padding:5px 7px}
+.mp-w tr.zero td{color:var(--fg-3)}
+@media (max-width:520px){.mp-list summary,.mp-head,.mp-foot{grid-template-columns:14px minmax(0,1fr) 44px 78px}.mp-list summary span:nth-child(4),.mp-list summary span:nth-child(5),.mp-head span:nth-child(4),.mp-head span:nth-child(5),.mp-foot span:nth-child(4),.mp-foot span:nth-child(5){display:none}}
 @media (max-width:520px){.d-facts{grid-template-columns:1fr}}
 
 /* signed-in look: carries the sign-in cover's navy + gold finance identity into the report */
@@ -581,7 +598,7 @@ nav.tabs button{transition:background-color .2s ease,color .2s ease,border-color
       <div class="row" style="margin-bottom:12px"><div class="chips" id="grpChips"></div><input type="text" id="costSearch" placeholder="Search a ledger…" aria-label="Search ledger" style="margin-left:auto;min-width:180px"></div>
       <div class="tbl-wrap"><table id="costTbl"></table></div>
     </div>
-    <div class="panel"><header><h3>Material &amp; inventory</h3><p>Purchases vs consumption (MSR) and stock cover</p></header><div class="tbl-wrap"><table id="invTbl"></table></div></div>
+    <div class="panel"><header><h3>Material &amp; inventory (MSR reco)</h3><p>Purchases vs consumption (MSR) and stock cover · MSR % on sales excluding scrap and labour sales</p></header><div class="tbl-wrap"><table id="invTbl"></table></div></div>
   </section>
 
   <section class="view" id="v-debt" hidden>
@@ -598,9 +615,9 @@ nav.tabs button{transition:background-color .2s ease,color .2s ease,border-color
     <div class="lockbar" id="lockbar"></div>
     <div class="grid2" data-admin hidden>
       <div class="panel">
-        <header><h3>Upload MIS workbook</h3><p>Monthly MIS Excel (sheet PMI-E47) of any year, or the app's data file · app version 20-Nov-2026 v2</p></header>
+        <header><h3>Upload MIS workbook</h3><p>Monthly MIS Excel (sheet PMI-E47), the contractor wages statement, or the app's data file · app version 29-Nov-2026 v3</p></header>
         <div class="drop" id="drop">
-          <b>Drop the .xlsx / .xlsm file here</b><span class="note">or</span>
+          <b>Drop the .xlsx / .xlsm file here</b><span class="note">MIS workbook (sheet PMI-E47) or contractor wages statement (branch PMI)</span><span class="note">or</span>
           <label class="row"><input type="file" id="file" accept=".xlsx,.xlsm,.xls"></label>
           <span class="note">Tip: upload the March MIS of a past year to replace that year's estimates with actual months.</span>
         </div>
@@ -690,7 +707,7 @@ const prevFy = (fy, k = 1) => { const s = +fy.slice(0, 4) - k; return `${s}-${St
 const DEFAULT_TARGETS = { materialPct: 70, conversionPct: 5, employeePct: 8, adminPct: 2.6, ebitdaPct: 10, financePct: 3, netPct: 7 };
 const TGT_LABEL = { materialPct: "Material consumption", conversionPct: "Conversion cost", employeePct: "Employee cost", adminPct: "Admin & overheads", ebitdaPct: "EBITDA (minimum)", financePct: "Finance cost", netPct: "Net profit (minimum)" };
 
-const S = { months: {}, years: {}, targets: { ...DEFAULT_TARGETS }, loans: [], bs: {}, meta: {}, unit: "K", fy: null, period: "YTD", tab: "overview", basis: "YTD",
+const S = { months: {}, years: {}, targets: { ...DEFAULT_TARGETS }, loans: [], bs: {}, manpower: {}, meta: {}, unit: "K", fy: null, period: "YTD", tab: "overview", basis: "YTD",
   isAdmin: false, shareAdmin: false, loginRole: null, loginUser: null, auth: null, db: null, downloads: null, mcp: null, drive: {}, grp: "all", search: "", edit: null, draft: null, loaded: { m: false, r: false, y: false } };
 
 /* ---------- formatting ---------- */
@@ -724,7 +741,9 @@ function calc(v, inc) {
   const g = groups(v);
   const sales = g.rev, cogs = g.msr + g.conv, gp = sales - cogs, opex = g.emp + g.adm + g.mgmt;
   const ebitda = gp - opex, pbd = ebitda - g.fin, net = pbd - g.dep;
-  const c = { ...g, sales, cogs, gp, opex, ebitda, pbd, net, cash: ebitda - g.fin - g.principal };
+  const c = { ...g, sales, cogs, gp, opex, ebitda, pbd, net, cash: ebitda - g.fin - g.principal,
+    scrap: +(v || {}).rev_sales_scrap || 0, labour: +(v || {}).rev_sales_labour || 0 };
+  c.matSales = sales - c.scrap - c.labour;   // MSR reco base: sales excluding scrap and labour sales
   if (inc && inc.size) {
     if (inc.has("emp")) c.emp = NaN;
     if (inc.has("mgmt")) c.mgmt = NaN;
@@ -733,6 +752,8 @@ function calc(v, inc) {
   }
   return c;
 }
+// material (MSR) % is measured on sales excluding scrap and labour sales; every other line on total sales
+const baseOf = (c, k) => (k === "msr" || k === "msr_msr") ? c.matSales : c.sales;
 function sumVals(list) { const out = {}; for (const v of list) for (const [k, x] of Object.entries(v || {})) out[k] = (out[k] || 0) + (+x || 0); return out; }
 const allMonthIds = () => Object.keys(S.months).sort();
 const fyList = () => [...new Set([...allMonthIds().map(fyOf), ...Object.keys(S.years)])].sort().reverse();
@@ -860,7 +881,7 @@ function renderOverview() {
     { d: "gp", l: "Gross profit", v: pct(share(c.gp, c.sales)), s: `${fmt(c.gp)} ${ptsChip(share(c.gp, c.sales), share(B.gp, B.sales), true)}`, sp: sp(x => share(x.gp, x.sales)) },
     { d: "ebitda", l: "EBITDA", v: pct(share(c.ebitda, c.sales)), s: `${fmt(c.ebitda)} · target ${pct(T.ebitdaPct, 0)} ${profitChip(share(c.ebitda, c.sales), T.ebitdaPct)}`, sp: sp(x => share(x.ebitda, x.sales)) },
     { d: "net", l: "Net profit", v: pct(share(c.net, c.sales)), s: `${fmt(c.net)} · target ${pct(T.netPct, 0)} ${profitChip(share(c.net, c.sales), T.netPct)}`, sp: sp(x => share(x.net, x.sales)) },
-    { d: "msr", l: "Material cost", v: pct(share(c.msr, c.sales)), s: `target ${pct(T.materialPct, 0)} ${costChip(share(c.msr, c.sales), T.materialPct)}`, sp: sp(x => share(x.msr, x.sales)) },
+    { d: "msr", l: "Material cost (MSR)", v: pct(share(c.msr, c.matSales)), s: `of sales excl. scrap &amp; labour · target ${pct(T.materialPct, 0)} ${costChip(share(c.msr, c.matSales), T.materialPct)}`, sp: sp(x => share(x.msr, x.matSales)) },
     { d: "fin", l: "Finance cost", v: pct(share(c.fin, c.sales)), s: `target ${pct(T.financePct, 0)} ${costChip(share(c.fin, c.sales), T.financePct)}`, sp: sp(x => share(x.fin, x.sales)) },
   ];
   $("#kpis").innerHTML = kp.map(k => `<div class="kpi"><span class="lbl">${k.l}</span><span class="val"${dd({ k: k.d, fy: S.fy, idx: P.idx })}>${k.v}</span><span class="sub">${k.s}</span><div class="spk">${spark(k.sp)}</div></div>`).join("");
@@ -875,13 +896,13 @@ function renderOverview() {
   const mc = P.ms.map(id => calc(S.months[id].v, incOf([id])));
   let h = `<thead><tr><th>Line item</th>${P.ms.map(id => `<th>${mLabel(id)}</th><th>%</th>`).join("")}${P.n > 1 ? `<th>Total</th><th>%</th>` : ""}<th>Target %</th><th>${esc(blLabel(Bl))} %</th></tr></thead><tbody>`;
   for (const [l, k, cls, tk] of rows) {
-    const isProfit = ["gp", "ebitda", "pbd", "net", "cash", "sales"].includes(k); const tv = tk ? T[tk] : null; const ap = share(c[k], c.sales);
-    h += `<tr class="${cls}"><td class="lab">${l}</td>${mc.map((m, j) => `<td${dd({ k, fy: S.fy, idx: [P.idx[j]] })}>${fmt(m[k], false)}</td><td class="pct">${k === "sales" ? "" : pct(share(m[k], m.sales))}</td>`).join("")}`;
+    const isProfit = ["gp", "ebitda", "pbd", "net", "cash", "sales"].includes(k); const tv = tk ? T[tk] : null; const ap = share(c[k], baseOf(c, k));
+    h += `<tr class="${cls}"><td class="lab">${l}</td>${mc.map((m, j) => `<td${dd({ k, fy: S.fy, idx: [P.idx[j]] })}>${fmt(m[k], false)}</td><td class="pct">${k === "sales" ? "" : pct(share(m[k], baseOf(m, k)))}</td>`).join("")}`;
     if (P.n > 1) h += `<td${dd({ k, fy: S.fy, idx: P.idx })}><b>${fmt(c[k], false)}</b></td><td class="pct">${k === "sales" ? "" : pct(ap)}</td>`;
-    h += `<td>${tv != null ? pct(tv) + " " + (isProfit ? profitChip(ap, tv) : costChip(ap, tv)) : ""}</td><td class="pct">${k === "sales" ? "" : pct(share(B[k], B.sales))}</td></tr>`;
+    h += `<td>${tv != null ? pct(tv) + " " + (isProfit ? profitChip(ap, tv) : costChip(ap, tv)) : ""}</td><td class="pct">${k === "sales" ? "" : pct(share(B[k], baseOf(B, k)))}</td></tr>`;
   }
   $("#plTbl").innerHTML = h + "</tbody>";
-  $("#plNote").textContent = `Amounts in ${unitName()} · % of sales`;
+  $("#plNote").textContent = `Amounts in ${unitName()} · % of sales (material: % of sales excluding scrap and labour sales)`;
   renderInsights(P, Bl);
 }
 const PL_ROWS = [
@@ -895,7 +916,7 @@ function opportunities(P, Bl) {
   const c = P.c, T = S.targets, B = Bl.c, f = 12 / (P.n || 1);
   const heads = [["Material consumed", "msr", T.materialPct], ["Conversion cost", "conv", T.conversionPct], ["Employee cost", "emp", T.employeePct],
     ["Admin & overheads", "adm", T.adminPct], ["Management perquisites", "mgmt", share(B.mgmt, B.sales)], ["Finance cost", "fin", T.financePct]];
-  return heads.map(([l, k, t]) => { const a = share(c[k], c.sales); return { l, k, a, t, gap: a - t, annual: (a - t) / 100 * c.sales * f }; }).filter(o => isFinite(o.a)).sort((x, y) => (y.annual || 0) - (x.annual || 0));
+  return heads.map(([l, k, t]) => { const a = share(c[k], baseOf(c, k)); return { l, k, a, t, gap: a - t, annual: (a - t) / 100 * baseOf(c, k) * f }; }).filter(o => isFinite(o.a)).sort((x, y) => (y.annual || 0) - (x.annual || 0));
 }
 function breakeven(P) { const c = P.c, n = P.n || 1; const cm = share(c.sales - c.varOp, c.sales); const fixedM = c.fixed / n, salesM = c.sales / n; const be = fixedM / (cm / 100); return { cm, fixedM, salesM, be, mos: share(salesM - be, salesM) }; }
 function renderInsights(P, Bl) {
@@ -1021,9 +1042,9 @@ function renderLevers() {
   const P = periodData(), c = P.c, T = S.targets, Bl = baseline(P), B = Bl.c;
   const items = [["Material consumed", "msr", T.materialPct, 100], ["Conversion cost", "conv", T.conversionPct, 15], ["Employee cost", "emp", T.employeePct, 20], ["Admin & overheads", "adm", T.adminPct, 10], ["Management perquisites", "mgmt", share(B.mgmt, B.sales), 10], ["Finance cost", "fin", T.financePct, 10]];
   $("#bullets").innerHTML = items.map(([l, k, t, scale]) => {
-    const a = share(c[k], c.sales); if (!isFinite(a)) return ""; const sc = Math.max(scale, a * 1.15, (isFinite(t) ? t : 0) * 1.15);
+    const a = share(c[k], baseOf(c, k)); if (!isFinite(a)) return ""; const sc = Math.max(scale, a * 1.15, (isFinite(t) ? t : 0) * 1.15);
     return `<div class="bul"><span>${l}</span><div class="bar"><span style="width:${Math.min(100, a / sc * 100)}%;background:${a > t ? "var(--s2)" : "var(--s1)"}"></span>${isFinite(t) ? `<b style="left:${t / sc * 100}%"></b>` : ""}</div><span class="num">${pct(a)} <span class="note">/ ${pct(t)}</span></span></div>`;
-  }).join("") + `<p class="note">Orange = above target. Management perquisites have no target, so ${esc(blLabel(Bl))} is the reference.</p>`;
+  }).join("") + `<p class="note">Orange = above target. Management perquisites have no target, so ${esc(blLabel(Bl))} is the reference. Material is measured on sales excluding scrap and labour sales.</p>`;
   const opp = opportunities(P, Bl);
   $("#oppTbl").innerHTML = `<thead><tr><th>Cost head</th><th>Actual %</th><th>Target %</th><th>Gap</th><th>₹ a year</th></tr></thead><tbody>` +
     opp.map(o => `<tr><td${dd({ k: o.k, fy: S.fy, idx: P.idx })}>${o.l}</td><td>${pct(o.a)}</td><td>${pct(o.t)}</td><td>${o.gap > 0 ? chip(o.gap < 1 ? "warn" : "bad", pts(o.gap)) : chip("good", pts(o.gap))}</td><td><b>${o.annual > 0 ? fmt(o.annual) : "–"}</b></td></tr>`).join("") +
@@ -1079,11 +1100,13 @@ function renderCosts() {
   }
   h += `<tr class="sub"><td>Total shown</td><td></td>${P.ms.map(id => `<td>${fmt(lines.reduce((s, x) => s + (S.months[id].v[x.s.k] || 0), 0), false)}</td>`).join("")}${P.n > 1 ? `<td>${fmt(sum, false)}</td>` : ""}<td>${pct(share(sum, c.sales), 2)}</td><td></td><td></td><td></td></tr>`;
   $("#costTbl").innerHTML = lines.length ? h + "</tbody>" : `<tbody><tr><td class="empty">No ledgers match.</td></tr></tbody>`;
-  let iv = `<thead><tr><th>Month</th><th>Opening stock</th><th>Purchases</th><th>Closing stock</th><th>Used, by stock</th><th>Used, by MSR</th><th>Difference</th><th>Stock days</th></tr></thead><tbody>`;
+  let iv = `<thead><tr><th>Month</th><th>Total sales</th><th>Less scrap sales</th><th>Less labour sales</th><th>Sales for MSR</th><th>Used, by MSR</th><th>MSR %</th><th>Opening stock</th><th>Purchases</th><th>Closing stock</th><th>Used, by stock</th><th>Difference</th><th>Stock days</th></tr></thead><tbody>`; const ivT = { s: 0, sc: 0, lb: 0, ms: 0, msr: 0 };
   for (const id of P.ms) {
     const v = S.months[id].v, o = v.stock_opening_stock || 0, cl = v.stock_closing_stock || 0, pu = groups(v).pur, msr = v.msr_msr || 0, bys = o + pu - cl;
-    iv += `<tr><td>${mLabel(id)}</td><td>${fmt(o, false)}</td><td>${fmt(pu, false)}</td><td>${cl ? fmt(cl, false) : chip("warn", "not entered")}</td><td>${cl ? fmt(bys, false) : "–"}</td><td>${fmt(msr, false)}</td><td>${cl ? fmt(bys - msr, false) : "–"}</td><td>${cl && msr ? NF[0].format(cl / (msr / 30)) : "–"}</td></tr>`;
+    const mc = calc(v); ivT.s += mc.sales; ivT.sc += mc.scrap; ivT.lb += mc.labour; ivT.ms += mc.matSales; ivT.msr += msr;
+    iv += `<tr><td>${mLabel(id)}</td><td>${fmt(mc.sales, false)}</td><td>${fmt(mc.scrap, false)}</td><td>${fmt(mc.labour, false)}</td><td><b${dd({ k: "msr", fy: S.fy, idx: [fyMonths(S.fy).indexOf(id)] })}>${fmt(mc.matSales, false)}</b></td><td>${fmt(msr, false)}</td><td>${pct(share(msr, mc.matSales))}</td><td>${fmt(o, false)}</td><td>${fmt(pu, false)}</td><td>${cl ? fmt(cl, false) : chip("warn", "not entered")}</td><td>${cl ? fmt(bys, false) : "–"}</td><td>${cl ? fmt(bys - msr, false) : "–"}</td><td>${cl && msr ? NF[0].format(cl / (msr / 30)) : "–"}</td></tr>`;
   }
+  if (P.n > 1) iv += `<tr class="sub"><td>Total</td><td>${fmt(ivT.s, false)}</td><td>${fmt(ivT.sc, false)}</td><td>${fmt(ivT.lb, false)}</td><td>${fmt(ivT.ms, false)}</td><td>${fmt(ivT.msr, false)}</td><td>${pct(share(ivT.msr, ivT.ms))}</td><td colspan="6"></td></tr>`;
   $("#invTbl").innerHTML = iv + "</tbody>";
 }
 
@@ -1226,12 +1249,69 @@ function parseWorkbook(wb) {
   }).filter(m => calc(m.v).sales > 0);
   return { source: `MIS workbook · sheet ${name}`, months };
 }
-let PARSED = null;
+let PARSED = null, MP = null;
+const MP_ALIAS = { qulity: "Quality", stores: "Store" };
+const titleCase = t => String(t ?? "").trim().replace(/\s+/g, " ").toLowerCase().replace(/(^|[\s(/&-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+function parseContractor(wb, fname) {
+  // Contractor wages statement: header row with "Contractor Name" and "Branch"; one row per worker; only branch PMI is kept
+  for (const n of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null });
+    const h = rows.slice(0, 15).findIndex(r => r.some(c => /^contractor\s*name$/i.test(String(c ?? "").trim())) && r.some(c => /^branch$/i.test(String(c ?? "").trim())));
+    if (h < 0) continue;
+    const hd = rows[h].map(c => norm(c)), sub = (rows[h + 1] || []).map(c => norm(c));
+    const col = (...names) => { for (const nm of names) { const j = hd.indexOf(norm(nm)); if (j >= 0) return j; } return -1; };
+    const cCode = col("Code", "Employee Code"), cDesig = col("Designation"), cName = col("Employee Name"), cCon = col("Contractor Name"), cBr = col("Branch"), cDept = col("Department"), cDays = col("Days Paid"), cOt = col("OT Hours"),
+      cBill = col("Contractor Bill Amount", "Contractor Bill Amount (Without GST)"), cCost = col("Total Contractor Cost"), cTot = col("Total Bill Amount with GST", "Total Bill Amount");
+    const cGross = sub.indexOf("gross");
+    const cRate0 = hd.indexOf(norm("Daily Rate")); let cRate = -1; if (cRate0 >= 0) { cRate = sub.findIndex((x, j) => j >= cRate0 && x === "total"); if (cRate < 0) cRate = cRate0; }
+    if (cBr < 0 || cDept < 0 || cBill < 0) throw new Error("This contractor sheet has no Branch, Department or Contractor Bill Amount column.");
+    const branches = {}; const shops = {}, cons = {}, workers = []; let n0 = 0;
+    for (const r of rows.slice(h + 1)) {
+      if (!r[cName] || !r[cBr]) continue; const br = String(r[cBr]).trim(); branches[br] = (branches[br] || 0) + 1;
+      if (!/^pmi\b/i.test(br)) continue; n0++;
+      const num = j => j >= 0 ? cellNum(r[j], { count: 0 }) : 0; const days = num(cDays), paid = days > 0 || num(cBill) > 0;
+      let sk = titleCase(r[cDept] || "Not given"); sk = MP_ALIAS[sk.toLowerCase()] || sk;
+      const a = shops[sk] || (shops[sk] = { shop: sk, workers: 0, active: 0, days: 0, ot: 0, gross: 0, cost: 0, bill: 0, total: 0 });
+      a.workers++; if (paid) a.active++; a.days += days; a.ot += num(cOt); a.gross += num(cGross); a.cost += num(cCost); a.bill += num(cBill); a.total += num(cTot);
+      const ck = titleCase(r[cCon] || "Not given"); const b = cons[ck] || (cons[ck] = { name: ck, workers: 0, active: 0, bill: 0 }); b.workers++; if (paid) b.active++; b.bill += num(cBill);
+      const rr = x => Math.round(x * 100) / 100;
+      workers.push({ code: cCode >= 0 && r[cCode] != null ? String(r[cCode]).trim() : "", name: String(r[cName]).trim().replace(/\s+/g, " "), shop: sk, contractor: ck, desig: cDesig >= 0 ? titleCase(r[cDesig] || "") : "",
+        days: rr(days), ot: rr(num(cOt)), rate: rr(num(cRate)), gross: rr(num(cGross)), bill: rr(num(cBill)) });
+    }
+    if (!n0) throw new Error(`No PMI rows in the Branch column of sheet ${n}. Branches found: ${Object.keys(branches).join(", ") || "none"}.`);
+    const r2 = x => Math.round(x * 100) / 100;
+    const sh = Object.values(shops).map(x => ({ ...x, days: r2(x.days), ot: r2(x.ot), gross: r2(x.gross), cost: r2(x.cost), bill: r2(x.bill), total: r2(x.total) }));
+    const mo = String(fname || "").match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s._-]*(20\d\d)/i);
+    let month = null; if (mo) month = mo[2] + "-" + String(MN.findIndex(x => x.toLowerCase() === mo[1].toLowerCase().slice(0, 3)) + 1).padStart(2, "0");
+    return { sheet: n, file: fname, month, shops: sh, contractors: Object.values(cons).map(x => ({ ...x, bill: r2(x.bill) })), workers, branches, rows: n0 };
+  }
+  return null;
+}
+function renderManpowerPreview(mp) {
+  MP = mp; const box = $("#upPreview"); const T = mp.shops.reduce((t, x) => ({ w: t.w + x.workers, a: t.a + x.active, b: t.b + x.bill }), { w: 0, a: 0, b: 0 });
+  const ms = allMonthIds().slice().reverse(); const def = mp.month || ms[0] || "";
+  const opts = [...new Set([def, ...ms].filter(Boolean))].map(id => `<option value="${id}" ${id === def ? "selected" : ""}>${mLabel(id)}</option>`).join("");
+  box.innerHTML = `<p class="note">Contractor wages statement · sheet ${esc(mp.sheet)} · branch PMI: ${mp.rows} workers in ${mp.shops.length} shops (other branches ignored: ${esc(Object.entries(mp.branches).filter(([b]) => !/^pmi\b/i.test(b)).map(([b, n]) => b + " " + n).join(", ") || "none")}).</p>
+    <div class="row" style="margin:8px 0"><label class="row note" for="mpMonth">Month <select id="mpMonth">${opts}</select></label><span class="note" id="mpMatch"></span></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Shop</th><th>Workers paid</th><th>Man-days</th><th>OT hrs</th><th>Bill before GST</th></tr></thead><tbody>${mp.shops.slice().sort((a, b) => b.bill - a.bill).map(x => `<tr><td>${esc(x.shop)}</td><td>${x.active}${x.workers !== x.active ? ` <small class="note">/ ${x.workers}</small>` : ""}</td><td>${NF[1].format(x.days)}</td><td>${NF[1].format(x.ot)}</td><td>${rupees(x.bill)}</td></tr>`).join("")}
+    <tr class="sub"><td>Total</td><td>${T.a} <small class="note">/ ${T.w}</small></td><td></td><td></td><td>${rupees(T.b)}</td></tr></tbody></table></div>
+    <div class="row" style="margin-top:10px"><button class="primary" id="mpGo">Save shop-wise manpower</button><button id="upCancel">Cancel</button></div>`;
+  const upd = () => { const id = $("#mpMonth").value, mis = +(S.months[id]?.v || {}).emp_contract_labour || 0, d = T.b - mis;
+    $("#mpMatch").innerHTML = !S.months[id] ? chip("warn", "no MIS figures for this month yet") : Math.abs(d) < 1 ? chip("good", "Bill total matches MIS Contract Labour " + rupees(mis)) : chip("warn", `MIS Contract Labour ${rupees(mis)} · difference ${rupees(d)}`); };
+  $("#mpMonth").onchange = upd; upd();
+}
+async function saveManpower() {
+  if (!MP) return; const id = $("#mpMonth").value; if (!id) return toast("Choose the month.");
+  const items = { ...S.manpower, [id]: { month: id, source: `${MP.file || "contractor sheet"} · sheet ${MP.sheet} · branch PMI`, uploadedAt: Date.now(), shops: MP.shops, contractors: MP.contractors, workers: MP.workers } };
+  try { $("#mpGo").disabled = true; await S.db.doc("ref/manpower").set({ items }); toast(`Shop-wise manpower saved for ${mLabel(id)}.`); $("#upPreview").innerHTML = ""; $("#file").value = ""; MP = null; }
+  catch (e) { $("#mpGo").disabled = false; toast("Couldn't save: " + (e.message || e.code)); }
+}
 async function handleFile(file) {
   const box = $("#upPreview"); box.innerHTML = `<p class="note">Reading ${esc(file.name)}…</p>`;
   try {
     if (!window.XLSX) throw new Error("The Excel reader didn't load. Check your connection and reload the page.");
     const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true });
+    const mp = parseContractor(wb, file.name); if (mp) { renderManpowerPreview(mp); return; }
     PARSED = parseWorkbook(wb);
     if (!PARSED.months.length) throw new Error("No months with sales were found in the file.");
     box.innerHTML = `<p class="note">${esc(PARSED.source)} · ${PARSED.months.length} month(s) found. Tick the months to import.</p>
@@ -1274,7 +1354,7 @@ function backupObject() {
   const strip = o => { const { month, ...r } = o; return r; };
   return { app: "PMI-MIS", version: 1, company: "Press Metal Industries", exportedAt: new Date().toISOString(), exportedBy: S.loginUser || "",
     months: Object.fromEntries(allMonthIds().map(id => [id, { ...strip(S.months[id]), month: id }])), years: S.years,
-    ref: { targets: S.targets, loans: { items: S.loans }, bs: { items: S.bs }, meta: S.meta, ...(S.auth ? { auth: S.auth } : {}) } };
+    ref: { targets: S.targets, loans: { items: S.loans }, bs: { items: S.bs }, manpower: { items: S.manpower }, meta: S.meta, ...(S.auth ? { auth: S.auth } : {}) } };
 }
 function renderBackupInfo() { const el = $("#bkInfo"); if (el) el.textContent = `${allMonthIds().length} months · ${Object.keys(S.years).length} yearly totals · ${authUsers().length} users`; }
 async function downloadBackup() {
@@ -1318,6 +1398,7 @@ async function restoreBackup() {
     if (r.targets) { await S.db.doc("ref/targets").set({ ...r.targets }); n++; }
     if (r.loans) { await S.db.doc("ref/loans").set({ items: r.loans.items || [] }); n++; }
     if (r.bs) { await S.db.doc("ref/bs").set({ items: r.bs.items || {} }); n++; }
+    if (r.manpower) { await S.db.doc("ref/manpower").set({ items: r.manpower.items || {} }); n++; }
     if (r.meta) { await S.db.doc("ref/meta").set({ ...r.meta }); n++; }
     if (withUsers) { await S.db.doc("ref/auth").set({ users, updatedAt: Date.now() }); n++; }
     $("#bkPreview").innerHTML = `<p class="chip good" style="white-space:normal">Restored: ${months.length} months, ${years.length} yearly totals${withUsers ? `, ${users.length} users` : ""}.</p>`; $("#bkFile").value = ""; BK = null;
@@ -1801,7 +1882,7 @@ function drillHtml(spec) {
   const isL = !!SK[k]; const g = isL ? SK[k].g : (GROUP_OF[k] || null);
   const name = isL ? SK[k].label : (MLAB[k] || G_LABEL[k] || k);
   if (!sl) return `<h2 id="drillTitle">${esc(name)}</h2><p class="empty">No figures for ${esc(idxLabel(fy, idx))}.</p>`;
-  const val = valOf(sl, k), sales = sl.c.sales;
+  const val = valOf(sl, k), isMat = k === "msr" || k === "msr_msr", sales = isMat ? sl.c.matSales : sl.c.sales;
   const py = yearSlice(prevFy(fy), idx); const pv = py ? valOf(py, k) : NaN;
   const higher = isL ? g === "rev" : PROFIT_KEYS.has(k);
   const tk = !isL ? TGT_OF[k] : null;
@@ -1809,8 +1890,8 @@ function drillHtml(spec) {
     <h2 id="drillTitle">${esc(name)}</h2><p class="note">${esc(idxLabel(fy, idx))}${estTag(sl.kind)}${sl.kind === "est" ? " · estimated as the yearly total × " + idx.length + "/12" : ""}</p>
     <div class="d-big">${fmt(val)}</div>
     <div class="d-facts">
-      ${k !== "sales" ? `<div><span>Share of sales</span><b>${pct(share(val, sales), 2)}</b></div>` : ""}
-      ${k !== "sales" ? `<div><span>Per ₹100 of sales</span><b>${per100(val, sales)}</b></div>` : ""}
+      ${k !== "sales" ? `<div><span>${isMat ? "Share of sales excl. scrap &amp; labour" : "Share of sales"}</span><b>${pct(share(val, sales), 2)}</b></div>` : ""}
+      ${k !== "sales" ? `<div><span>Per ₹100 of ${isMat ? "sales excl. scrap &amp; labour" : "sales"}</span><b>${per100(val, sales)}</b></div>` : ""}
       <div><span>Same months last year</span><b>${py ? fmt(pv) : "n/a"}${py ? estTag(py.kind) : ""}</b></div>
       <div><span>Change vs last year</span><b>${py && isFinite(pv) && isFinite(val) ? (ok => `<span class="chip ${ok ? "good" : "bad"}">${(val >= pv ? "+" : "−") + fmt(Math.abs(val - pv)) + (pv ? ` (${(val >= pv ? "+" : "−") + NF[1].format(Math.abs((val / pv - 1) * 100))}%)` : "")} · ${ok ? "better" : "worse"}</span>`)((val >= pv) === higher) : "n/a"}</b></div>
       ${tk ? `<div><span>Target</span><b>${pct(S.targets[tk])} ${PROFIT_KEYS.has(k) ? profitChip(share(val, sales), S.targets[tk]) : costChip(share(val, sales), S.targets[tk])}</b></div>` : ""}
@@ -1820,19 +1901,65 @@ function drillHtml(spec) {
     h += `<section><h4>How it's worked out</h4><div class="d-formula">` + FORMULA[k].map(([fk, sgn], i) => `<div class="d-row"${dd({ k: fk, fy, idx })}><span class="d-sign">${i === 0 ? "" : sgn > 0 ? "+" : "−"}</span><span>${esc(MLAB[fk])}</span><b>${fmt(valOf(sl, fk))}</b></div>`).join("") +
       `<div class="d-row d-total"><span class="d-sign">=</span><span>${esc(name)}</span><b>${fmt(val)}</b></div></div></section>`;
   }
+  if (isMat) {
+    const msrV = valOf(sl, "msr");
+    h += `<section><h4>MSR reco: sales used for material %</h4><div class="d-formula">
+      <div class="d-row"${dd({ k: "sales", fy, idx })}><span class="d-sign"></span><span>Total sales</span><b>${fmt(sl.c.sales)}</b></div>
+      <div class="d-row"${dd({ k: "rev_sales_scrap", fy, idx })}><span class="d-sign">−</span><span>Scrap sales</span><b>${fmt(sl.c.scrap)}</b></div>
+      <div class="d-row"${dd({ k: "rev_sales_labour", fy, idx })}><span class="d-sign">−</span><span>Labour sales</span><b>${fmt(sl.c.labour)}</b></div>
+      <div class="d-row d-total"><span class="d-sign">=</span><span>Sales for MSR</span><b>${fmt(sl.c.matSales)}</b></div>
+      <div class="d-row d-total"><span class="d-sign"></span><span>Material consumed (MSR) ÷ sales for MSR</span><b>${fmt(msrV)}<small>${pct(share(msrV, sl.c.matSales), 2)} · on total sales ${pct(share(msrV, sl.c.sales), 2)}</small></b></div></div></section>`;
+  }
+  if (k === "emp" || k === "emp_contract_labour") h += manpowerHtml(fy, idx, sl, k === "emp_contract_labour");
   if (g && !isL) {
     const ls = SCHEMA.filter(s => s.g === g).map(s => ({ s, v: sl.v[s.k] || 0, p: py ? (py.v[s.k] || 0) : NaN })).filter(x => x.v || x.p).sort((a, b) => b.v - a.v);
     const mx = Math.max(...ls.map(x => x.v), 1);
     h += `<section><h4>Ledgers inside ${esc(name.toLowerCase())} (${ls.length})</h4><div class="d-list">` + ls.map(x => `<div class="d-row"${dd({ k: x.s.k, fy, idx })}><span class="d-lab"><span>${esc(x.s.label)}${x.s.beh ? ` <span class="tag">${x.s.beh}</span>` : ""}</span><i style="width:${Math.max(0, x.v) / mx * 100}%;background:${G_COLOR[g] || "var(--s1)"}"></i></span><b>${fmt(x.v)}<small>${pct(share(x.v, val), 1)} · LY ${isFinite(x.p) ? fmt(x.p) : "n/a"}</small></b></div>`).join("") + `</div></section>`;
   }
-  const all = fyMonths(fy); const rows = all.map((id, i) => { const m = S.months[id]; if (!m) return null; const s1 = yearSlice(fy, [i]); return { id, i, v: valOf(s1, k), s: s1.c.sales }; }).filter(Boolean);
+  const all = fyMonths(fy); const rows = all.map((id, i) => { const m = S.months[id]; if (!m) return null; const s1 = yearSlice(fy, [i]); return { id, i, v: valOf(s1, k), s: isMat ? s1.c.matSales : s1.c.sales }; }).filter(Boolean);
   if (rows.length) {
     const mx = Math.max(...rows.map(r => Math.abs(r.v) || 0), 1);
-    h += `<section><h4>Month by month, FY ${fy}</h4><div class="d-list">` + rows.map(r => `<div class="d-row${idx.includes(r.i) ? " d-on" : ""}"${dd({ k, fy, idx: [r.i] })}><span class="d-lab">${mLabel(r.id)}<i style="width:${isFinite(r.v) ? Math.abs(r.v) / mx * 100 : 0}%;background:${r.v < 0 ? "var(--bad)" : "var(--s1)"}"></i></span><b>${fmt(r.v)}<small>${k === "sales" ? "" : pct(share(r.v, r.s), 1) + " of sales"}</small></b></div>`).join("") + `</div></section>`;
+    h += `<section><h4>Month by month, FY ${fy}</h4><div class="d-list">` + rows.map(r => `<div class="d-row${idx.includes(r.i) ? " d-on" : ""}"${dd({ k, fy, idx: [r.i] })}><span class="d-lab">${mLabel(r.id)}<i style="width:${isFinite(r.v) ? Math.abs(r.v) / mx * 100 : 0}%;background:${r.v < 0 ? "var(--bad)" : "var(--s1)"}"></i></span><b>${fmt(r.v)}<small>${k === "sales" ? "" : pct(share(r.v, r.s), 1) + (isMat ? " of sales excl. scrap & labour" : " of sales")}</small></b></div>`).join("") + `</div></section>`;
   }
   const src = [...new Set(idx.map(i => S.months[all[i]]?.source).filter(Boolean))];
   h += `<p class="note">Source: ${src.length ? src.map(esc).join(", ") : sl.kind === "est" ? esc(S.years[fy]?.source || "yearly totals") : "–"}. Amounts in ${unitName()}. Click any row above to go deeper.</p>`;
   return h;
+}
+/* ---------- contract manpower (shop-wise, from the contractor wages statement) ---------- */
+function manpowerHtml(fy, idx, sl, full) {
+  const all = fyMonths(fy), ids = idx.map(i => all[i]), have = ids.filter(id => S.manpower[id]);
+  const mis = sl.v.emp_contract_labour || 0;
+  if (!have.length) return mis && full ? `<section><h4>Contract manpower by shop</h4><p class="note">Not uploaded for ${esc(idxLabel(fy, idx))}. ${S.isAdmin ? "Upload the contractor wages statement in Data → Upload MIS workbook." : "Ask the MIS admin to upload the contractor wages statement."}</p></section>` : "";
+  const shops = {}, cons = {}, ws = []; let T = { workers: 0, active: 0, days: 0, ot: 0, gross: 0, bill: 0 };
+  for (const id of have) { const m = S.manpower[id];
+    for (const x of m.shops || []) { const a = shops[x.shop] || (shops[x.shop] = { shop: x.shop, workers: 0, active: 0, days: 0, ot: 0, gross: 0, bill: 0 }); for (const f of ["workers", "active", "days", "ot", "gross", "bill"]) { a[f] += +x[f] || 0; T[f] += +x[f] || 0; } }
+    for (const x of m.contractors || []) { const a = cons[x.name] || (cons[x.name] = { name: x.name, workers: 0, active: 0, bill: 0 }); a.workers += +x.workers || 0; a.active += +x.active || 0; a.bill += +x.bill || 0; }
+    for (const w of m.workers || []) ws.push({ ...w, month: id }); }
+  const misHave = have.reduce((s, id) => s + (+(S.months[id]?.v || {}).emp_contract_labour || 0), 0);
+  const diff = T.bill - misHave, ok = Math.abs(diff) < 1, mChip = ok ? chip("good", "matches") : chip("warn", (diff > 0 ? "+" : "−") + fmt(Math.abs(diff)) + " difference");
+  const per = esc(have.map(mLabel).join(", "));
+  if (!full) return "";   // shown only when the Contract Labour head is opened
+  if (false) return `<section><h4>Contract manpower · ${per}</h4><div class="d-list"><div class="d-row"${dd({ k: "emp_contract_labour", fy, idx })}><span class="d-lab"><span><b>${NF[0].format(T.active)} contract workers</b> in ${Object.keys(shops).length} shops · ${NF[1].format(T.days)} man-days</span><span class="note">Open Contract Labour for shop-wise and worker-wise detail ›</span></span><b>${fmt(T.bill)}<small>${ok ? "matches MIS" : "check difference"}</small></b></div></div></section>`;
+  const sh = Object.values(shops).sort((a, b) => b.bill - a.bill), cs = Object.values(cons).sort((a, b) => b.bill - a.bill);
+  const multi = have.length > 1;
+  const wTable = list => `<div class="tbl-wrap"><table><thead><tr><th>Worker</th>${multi ? "<th>Month</th>" : ""}<th>Rate/day</th><th>Days</th><th>OT hrs</th><th>Bill</th><th>Gross</th><th>Contractor</th><th>Designation</th></tr></thead><tbody>` +
+    list.map(w => `<tr class="${w.days > 0 || w.bill > 0 ? "" : "zero"}"><td>${esc(w.name)}${w.code ? ` <small class="note">${esc(w.code)}</small>` : ""}</td>${multi ? `<td>${mLabel(w.month)}</td>` : ""}<td>${w.rate ? rupees(w.rate) : "–"}</td><td>${NF[1].format(w.days)}</td><td>${NF[1].format(w.ot)}</td><td><b>${rupees(w.bill)}</b></td><td>${rupees(w.gross)}</td><td style="text-align:left">${esc(w.contractor)}</td><td style="text-align:left">${esc(w.desig)}</td></tr>`).join("") + `</tbody></table></div>`;
+  const noW = !ws.length;
+  return `<section><h4>Contract manpower by shop · ${per}</h4>
+    <div class="d-facts" style="margin-bottom:10px">
+      <div><span>Contract workers paid</span><b>${NF[0].format(T.active)} <small class="note">of ${NF[0].format(T.workers)} on the sheet${multi ? " (added up across months)" : ""}</small></b></div>
+      <div><span>Man-days · OT hours</span><b>${NF[1].format(T.days)} · ${NF[1].format(T.ot)}</b></div>
+      <div><span>Contractor bill (before GST)</span><b>${fmt(T.bill)}</b></div>
+      <div><span>MIS Contract Labour</span><b>${fmt(misHave)} ${mChip}</b></div></div>
+    <p class="note" style="margin-bottom:6px">${noW ? "Worker names aren't stored for this month: upload the contractor sheet again to see them." : "Click a shop to see its workers."}</p>
+    <div class="mp-list"><div class="mp-head"><span></span><span>Shop</span><span>Workers</span><span>Man-days</span><span>OT hrs</span><span>Bill</span></div>` +
+    sh.map(x => { const list = ws.filter(w => w.shop === x.shop).sort((a, b) => b.bill - a.bill || a.name.localeCompare(b.name));
+      return `<details${noW ? " disabled" : ""}><summary><span class="ar">▸</span><span>${esc(x.shop)} <small class="note">${pct(share(x.bill, T.bill), 1)}</small></span><span>${NF[0].format(x.active)}${x.workers !== x.active ? `<small class="note">/${NF[0].format(x.workers)}</small>` : ""}</span><span>${NF[1].format(x.days)}</span><span>${NF[1].format(x.ot)}</span><span>${fmt(x.bill, false)}</span></summary>${list.length ? `<div class="mp-w">${wTable(list)}</div>` : ""}</details>`; }).join("") +
+    `<div class="mp-foot"><span></span><span>Total</span><span>${NF[0].format(T.active)}</span><span>${NF[1].format(T.days)}</span><span>${NF[1].format(T.ot)}</span><span>${fmt(T.bill, false)}</span></div></div>
+    <h4 style="margin-top:14px">By contractor</h4><div class="mp-list">` +
+    cs.map(x => { const list = ws.filter(w => w.contractor === x.name).sort((a, b) => a.shop.localeCompare(b.shop) || b.bill - a.bill);
+      return `<details><summary><span class="ar">▸</span><span>${esc(x.name)} <small class="note">${pct(share(x.bill, T.bill), 1)}</small></span><span>${NF[0].format(x.active)}</span><span></span><span></span><span>${fmt(x.bill, false)}</span></summary>${list.length ? `<div class="mp-w">${wTable(list.map(w => ({ ...w, contractor: w.shop })) ).replace("<th>Contractor</th>", "<th>Shop</th>")}</div>` : ""}</details>`; }).join("") + `</div>
+    <p class="note" style="margin-top:6px">Workers = paid at least one day (/ on the sheet; grey rows were not paid). Rate/day = total daily rate on the sheet (basic + DA and allowances). Bill = contractor bill amount before GST (wages + PF/ESIC + 10% margin), branch PMI. Shop totals in ${unitName()}; worker rows in rupees. Source: ${esc([...new Set(have.map(id => S.manpower[id].source))].join(", "))}.</p></section>`;
 }
 function openDrill(spec, push = true) {
   if (!spec || !spec.k || !spec.fy || !Array.isArray(spec.idx)) return;
@@ -2078,7 +2205,7 @@ function wire() {
   drop.addEventListener("dragleave", () => drop.classList.remove("over"));
   drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
   $("#file").addEventListener("change", e => { const f = e.target.files[0]; if (f) handleFile(f); });
-  $("#upPreview").addEventListener("click", e => { if (e.target.id === "upGo") importParsed(); if (e.target.id === "upCancel") { $("#upPreview").innerHTML = ""; $("#file").value = ""; } });
+  $("#upPreview").addEventListener("click", e => { if (e.target.id === "mpGo") saveManpower(); if (e.target.id === "upGo") importParsed(); if (e.target.id === "upCancel") { $("#upPreview").innerHTML = ""; $("#file").value = ""; } });
 }
 
 async function start() {
@@ -2108,7 +2235,7 @@ function subscribeData() {
   un.push(sdb.collection("ref").onSnapshot(snap => {
     snap.docs.forEach(d => { const x = d.data() || {};
       if (d.id === "auth") { if (!FB) S.auth = x; } else if (d.id === "targets") S.targets = { ...DEFAULT_TARGETS, ...x }; else if (d.id === "loans") S.loans = x.items || [];
-      else if (d.id === "bs") S.bs = x.items || {}; else if (d.id === "meta") S.meta = x; else if (d.id === "drive") S.drive = x; });
+      else if (d.id === "bs") S.bs = x.items || {}; else if (d.id === "manpower") S.manpower = x.items || {}; else if (d.id === "meta") S.meta = x; else if (d.id === "drive") S.drive = x; });
     if (S.loginRole) { const cur = meUser(); if (cur && cur.role !== S.loginRole) S.loginRole = cur.role; let saved = null; try { saved = JSON.parse(sessionStorage.getItem("pmi-login") || "null"); } catch {} if (saved && !authUsers().some(u => u.u === saved.u && u.h === saved.h)) { S.loginRole = null; S.loginUser = null; } }
     S.loaded.r = true; render();
   }, err));
